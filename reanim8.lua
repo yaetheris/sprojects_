@@ -427,7 +427,7 @@ local function draw()
 		local data = list[index]
 		local start = (index - 1) * size - 90 - size / 2
 		local canvas = create("CanvasGroup", {Size = UDim2.fromScale(1, 1), Position = center, AnchorPoint = middle, BackgroundTransparency = 1, GroupTransparency = 0.45}, ring)
-		for degrees = start + 2, start + size - 2, 1 do
+		for degrees = start + 0.5, start + size - 0.5, 1 do
 			local angle = math.rad(degrees)
 			create("Frame", {
 				Name = "rim",
