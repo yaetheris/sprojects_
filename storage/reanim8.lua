@@ -9,4 +9,7 @@ return {
 		{name = "Floating on clouds", id = "rbxassetid://77840765435893"},
 	},
 	R6 = {},
+	bundles = {
+		{name = "test", idle = 0, idle2 = 0, walk = 0, run = 0, jump = 0, fall = 0, climb = 0, swim = 0, swimidle = 0},
+	},
 }
