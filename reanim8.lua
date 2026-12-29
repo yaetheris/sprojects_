@@ -494,9 +494,11 @@ local function pointed()
 end
 
 connect(game:GetService("RunService").RenderStepped, function()
-	local success, enabled = pcall(startergui.GetCoreGuiEnabled, startergui, Enum.CoreGuiType.EmotesMenu)
-	if success and enabled then
-		setwheel(false)
+	setwheel(false)
+	local guiservice = game:GetService("GuiService")
+	local success, opened = pcall(guiservice.GetEmotesMenuOpen, guiservice)
+	if success and opened then
+		pcall(guiservice.SetEmotesMenuOpen, guiservice, false)
 	end
 	if gui.Enabled then
 		select(pointed())
