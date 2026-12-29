@@ -1,3 +1,7 @@
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+
 local players = game:GetService("Players")
 local startergui = game:GetService("StarterGui")
 local input = game:GetService("UserInputService")
@@ -67,6 +71,10 @@ local sounds = {}
 local playing = {}
 local page = 1
 local turn = 0
+local alive = true
+local queued = false
+local queue = queue_on_teleport or queueonteleport
+local link = "https://raw.githubusercontent.com/yaetheris/sprojects_/refs/heads/main/reanim8.lua"
 
 local function setwheel(enabled)
 	pcall(function()
@@ -216,7 +224,7 @@ local function makedoll()
 	character.Archivable = true
 	doll = character:Clone()
 	for _, object in doll:GetDescendants() do
-		if object:IsA("LuaSourceContainer") or object:IsA("Animator") then
+		if object:IsA("LuaSourceContainer") or object:IsA("Animator") or object:IsA("Sound") or object:IsA("Sparkles") then
 			object:Destroy()
 		end
 	end
@@ -267,6 +275,8 @@ local function stop()
 		current = nil
 	end
 	for _, sound in playing do
+		sound.Volume = 0
+		sound:Stop()
 		sound:Destroy()
 	end
 	table.clear(playing)
@@ -329,6 +339,7 @@ local function dance(data)
 		later(0.3 + 6.9, function()
 			start(30231628)
 			later(1, function()
+				loopsound:Stop()
 				loopsound:Destroy()
 			end)
 		end)
@@ -483,8 +494,19 @@ local function pointed()
 end
 
 connect(game:GetService("RunService").RenderStepped, function()
+	local success, enabled = pcall(startergui.GetCoreGuiEnabled, startergui, Enum.CoreGuiType.EmotesMenu)
+	if success and enabled then
+		setwheel(false)
+	end
 	if gui.Enabled then
 		select(pointed())
+	end
+end)
+
+connect(player.OnTeleport, function()
+	if not queued and queue then
+		queued = true
+		queue('loadstring(game:HttpGet("' .. link .. '"))()')
 	end
 end)
 
@@ -509,16 +531,8 @@ connect(input.InputBegan, function(key, typing)
 	end
 end)
 
-connect(player.CharacterAdded, function()
-	stop()
-	preview = nil
-	hovered = nil
-	gui.Enabled = false
-	setblur(0)
-	build()
-end)
-
 global.animations_exit = function()
+	alive = false
 	stop()
 	for _, connection in connections do
 		connection:Disconnect()
@@ -529,8 +543,37 @@ global.animations_exit = function()
 	global.animations_exit = nil
 end
 
+local function appearance(humanoid)
+	local parts = {humanoid.RigType.Name}
+	local success, description = pcall(humanoid.GetAppliedDescription, humanoid)
+	if success then
+		for _, item in description:GetEquippedEmotes() do
+			table.insert(parts, item.Slot .. item.Name)
+		end
+		table.sort(parts)
+	end
+	return table.concat(parts, "|")
+end
+
 setwheel(false)
 
-if player.Character then
-	build()
-end
+task.spawn(function()
+	local lastcharacter, lastlook
+	while alive do
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid and character:FindFirstChild("HumanoidRootPart") then
+			local look = appearance(humanoid)
+			if character ~= lastcharacter or look ~= lastlook then
+				lastcharacter, lastlook = character, look
+				stop()
+				if gui.Enabled then
+					toggle()
+				end
+				hovered = nil
+				build()
+			end
+		end
+		task.wait(0.5)
+	end
+end)
