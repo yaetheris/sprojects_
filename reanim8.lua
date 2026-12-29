@@ -10,7 +10,7 @@ local tween = game:GetService("TweenService")
 local player = players.LocalPlayer
 local global = getgenv and getgenv() or _G
 
-local scriptversion = "1.1"
+local scriptversion = "1.2"
 local reloaded = global.animations_exit ~= nil
 
 if global.animations_exit then
@@ -574,7 +574,7 @@ end
 
 menu = create("ScreenGui", {ResetOnSpawn = false, Enabled = false}, gui.Parent)
 local white = Color3.new(1, 1, 1)
-local panel = create("Frame", {Size = UDim2.fromOffset(340, 468), Position = center, AnchorPoint = middle, BorderSizePixel = 0, Active = true}, menu)
+local panel = create("Frame", {Size = UDim2.fromOffset(340, 464), Position = UDim2.new(0.5, 0, 0.5, -232), AnchorPoint = Vector2.new(0.5, 0), BorderSizePixel = 0, Active = true}, menu)
 create("UICorner", {CornerRadius = UDim.new(0, 6)}, panel)
 create("UIStroke", {Thickness = 2, Color = white}, panel)
 local panelscale = create("UIScale", {}, panel)
@@ -583,7 +583,12 @@ local dragging, waiting, tab
 
 local function shine(object)
 	create("UICorner", {CornerRadius = UDim.new(0, 4)}, object)
-	create("UIGradient", {Color = ColorSequence.new(white, Color3.fromRGB(160, 160, 160)), Rotation = 90}, object)
+	local shade = Color3.fromRGB(185, 185, 185)
+	local colors = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, white), ColorSequenceKeypoint.new(0.5, white),
+		ColorSequenceKeypoint.new(0.501, shade), ColorSequenceKeypoint.new(1, shade),
+	})
+	create("UIGradient", {Color = colors, Rotation = 90}, object)
 end
 
 shine(bar)
@@ -866,6 +871,9 @@ local function show(name)
 	settings.Visible = name == "settings"
 	library.Visible = name == "emotes"
 	packs.Visible = name == "bundles"
+	panel.Size = UDim2.fromOffset(340, name == "settings" and 464 or 400)
+	local height = UDim2.fromOffset(320, name == "settings" and 386 or 322)
+	settings.Size, library.Size, packs.Size = height, height, height
 	if name == "bundles" then
 		showbundles()
 	end
