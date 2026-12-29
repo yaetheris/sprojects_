@@ -10,6 +10,9 @@ local tween = game:GetService("TweenService")
 local player = players.LocalPlayer
 local global = getgenv and getgenv() or _G
 
+local scriptversion = "1.1"
+local reloaded = global.animations_exit ~= nil
+
 if global.animations_exit then
 	global.animations_exit()
 end
@@ -86,6 +89,9 @@ local config = {
 	menukey = "Comma",
 	wheelkey = "Period",
 	custom = {R6 = {}, R15 = {}},
+	sounds = true,
+	muted = {},
+	bundle = "",
 }
 
 pcall(function()
@@ -300,6 +306,47 @@ local function makedoll()
 	end
 end
 
+local parts = {
+	idle = {"idle", "Animation1"}, idle2 = {"idle", "Animation2"}, walk = {"walk", "WalkAnim"}, run = {"run", "RunAnim"}, jump = {"jump", "JumpAnim"},
+	fall = {"fall", "FallAnim"}, climb = {"climb", "ClimbAnim"}, swim = {"swim", "Swim"}, swimidle = {"swimidle", "SwimIdle"},
+}
+local originals = setmetatable({}, {__mode = "k"})
+
+local function applybundle()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.RigType ~= Enum.HumanoidRigType.R15 then
+		return
+	end
+	local animate = character:WaitForChild("Animate", 5)
+	if not animate then
+		return
+	end
+	local chosenbundle = {}
+	for _, item in catalog.bundles or {} do
+		if item.name == config.bundle then
+			chosenbundle = item
+		end
+	end
+	for key, path in parts do
+		local folder = animate:FindFirstChild(path[1])
+		local animation = folder and folder:FindFirstChild(path[2])
+		if animation then
+			originals[animation] = originals[animation] or animation.AnimationId
+			local id = chosenbundle[key]
+			animation.AnimationId = id and id ~= 0 and address(id) or originals[animation]
+		end
+	end
+	animate.Disabled = true
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, track in animator:GetPlayingAnimationTracks() do
+			track:Stop(0)
+		end
+	end
+	animate.Disabled = false
+end
+
 local function preload()
 	for _, sound in sounds do
 		sound:Destroy()
@@ -375,6 +422,9 @@ local function dance(data)
 	end
 
 	local function start(id, position)
+		if not config.sounds or config.muted[data.name] then
+			return
+		end
 		local sound = sounds[id]:Clone()
 		sound.Parent = player.Character.HumanoidRootPart
 		table.insert(playing, sound)
@@ -400,8 +450,10 @@ local function dance(data)
 		later(0.3 + 6.9, function()
 			start(30231628)
 			later(1, function()
-				loopsound:Stop()
-				loopsound:Destroy()
+				if loopsound then
+					loopsound:Stop()
+					loopsound:Destroy()
+				end
 			end)
 		end)
 	end
@@ -514,7 +566,7 @@ local function draw()
 			TextTransparency = 1 - config.opacity,
 			Font = Enum.Font.GothamBold,
 			TextSize = 15,
-			Text = data and data.name or "",
+			Text = data and (config.muted[data.name] and data.name .. " 🔇" or data.name) or "",
 		}, labels)
 		slices[index] = {canvas = canvas, scale = create("UIScale", {}, canvas), label = label, x = x, y = y}
 	end
@@ -522,13 +574,25 @@ end
 
 menu = create("ScreenGui", {ResetOnSpawn = false, Enabled = false}, gui.Parent)
 local white = Color3.new(1, 1, 1)
-local panel = create("Frame", {Size = UDim2.fromOffset(340, 400), Position = center, AnchorPoint = middle, BorderSizePixel = 2, BorderColor3 = white, Active = true}, menu)
+local panel = create("Frame", {Size = UDim2.fromOffset(340, 468), Position = center, AnchorPoint = middle, BorderSizePixel = 0, Active = true}, menu)
+create("UICorner", {CornerRadius = UDim.new(0, 6)}, panel)
+create("UIStroke", {Thickness = 2, Color = white}, panel)
 local panelscale = create("UIScale", {}, panel)
 local bar = create("TextButton", {Size = UDim2.new(1, 0, 0, 30), BorderSizePixel = 0, Text = "  Animations Library", TextColor3 = white, Font = Enum.Font.SourceSansBold, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 0.3, AutoButtonColor = false}, panel)
 local dragging, waiting, tab
 
+local function shine(object)
+	create("UICorner", {CornerRadius = UDim.new(0, 4)}, object)
+	create("UIGradient", {Color = ColorSequence.new(white, Color3.fromRGB(160, 160, 160)), Rotation = 90}, object)
+end
+
+shine(bar)
+
 local function button(content, x, y, width, height, parent)
-	return create("TextButton", {Size = UDim2.fromOffset(width, height), Position = UDim2.fromOffset(x, y), BackgroundColor3 = Color3.fromRGB(90, 90, 90), BorderSizePixel = 2, BorderColor3 = Color3.fromRGB(30, 30, 30), TextColor3 = white, Font = Enum.Font.SourceSansBold, TextSize = 16, Text = content, TextWrapped = true}, parent)
+	local object = create("TextButton", {Size = UDim2.fromOffset(width, height), Position = UDim2.fromOffset(x, y), BackgroundColor3 = Color3.fromRGB(90, 90, 90), BorderSizePixel = 2, BorderColor3 = Color3.fromRGB(30, 30, 30), TextColor3 = white, Font = Enum.Font.SourceSansBold, TextSize = 16, Text = content, TextWrapped = true, TextStrokeTransparency = 0.6}, parent)
+	shine(object)
+	create("UIStroke", {Color = Color3.fromRGB(20, 20, 20), Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, object)
+	return object
 end
 
 local function text(content, x, y, parent)
@@ -546,10 +610,12 @@ end
 local close = button("X", 308, 3, 26, 22, bar)
 close.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
 
-local settings = create("Frame", {Size = UDim2.fromOffset(320, 325), Position = UDim2.fromOffset(10, 68), BackgroundTransparency = 1}, panel)
+local settings = create("Frame", {Size = UDim2.fromOffset(320, 395), Position = UDim2.fromOffset(10, 68), BackgroundTransparency = 1}, panel)
 local library = create("Frame", {Size = settings.Size, Position = settings.Position, BackgroundTransparency = 1, Visible = false}, panel)
+local packs = create("ScrollingFrame", {Size = settings.Size, Position = settings.Position, BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Visible = false}, panel)
 local settingstab = button("Settings", 10, 36, 157, 24, panel)
 local emotestab = button("Emotes", 173, 36, 157, 24, panel)
+local bundlestab = button("Bundles", 228, 36, 102, 24, panel)
 
 local target = "primary"
 local hue, sat, value = 0, 0, 0
@@ -590,12 +656,20 @@ function refresh()
 	title.TextTransparency = 1 - config.opacity
 	panel.BackgroundColor3 = dark
 	panel.BackgroundTransparency = fade(0.3)
-	panelscale.Scale = math.min(1, workspace.CurrentCamera.ViewportSize.Y / 460)
+	panelscale.Scale = math.min(1, workspace.CurrentCamera.ViewportSize.Y / 510)
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local modern = humanoid ~= nil and humanoid.RigType == Enum.HumanoidRigType.R15
+	local width = modern and 102 or 157
+	bundlestab.Visible = modern
+	settingstab.Size = UDim2.fromOffset(width, 24)
+	emotestab.Size = UDim2.fromOffset(width, 24)
+	emotestab.Position = UDim2.fromOffset(modern and 119 or 173, 36)
+	bundlestab.BackgroundColor3 = tab == "bundles" and accent or Color3.fromRGB(90, 90, 90)
 	bar.BackgroundColor3 = accent
-	settingstab.BackgroundColor3 = tab == "emotes" and Color3.fromRGB(90, 90, 90) or accent
+	settingstab.BackgroundColor3 = (tab == nil or tab == "settings") and accent or Color3.fromRGB(90, 90, 90)
 	emotestab.BackgroundColor3 = tab == "emotes" and accent or Color3.fromRGB(90, 90, 90)
-	primarybutton.BorderColor3 = target == "primary" and white or Color3.fromRGB(30, 30, 30)
-	secondarybutton.BorderColor3 = target == "secondary" and white or Color3.fromRGB(30, 30, 30)
+	primarybutton.UIStroke.Color = target == "primary" and white or Color3.fromRGB(30, 30, 30)
+	secondarybutton.UIStroke.Color = target == "secondary" and white or Color3.fromRGB(30, 30, 30)
 	square.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
 	dot.Position = UDim2.fromScale(sat, 1 - value)
 	dot.BackgroundColor3 = color(config[target])
@@ -664,6 +738,46 @@ end
 
 keybutton("Menu key", "menukey", 260)
 keybutton("Wheel key", "wheelkey", 296)
+
+local soundbutton = button("", 0, 330, 320, 28, settings)
+
+local function soundtext()
+	soundbutton.Text = "Emote sounds: " .. (config.sounds and "ON" or "OFF")
+end
+
+soundtext()
+soundbutton.Activated:Connect(function()
+	config.sounds = not config.sounds
+	if not config.sounds then
+		for _, sound in playing do
+			sound:Destroy()
+		end
+		table.clear(playing)
+	end
+	soundtext()
+	save()
+end)
+
+text("Right click an emote to mute it", 0, 366, settings)
+
+local function showbundles()
+	packs:ClearAllChildren()
+	local items = catalog.bundles or {}
+	if #items == 0 then
+		text("No bundles yet", 0, 0, packs)
+	end
+	for index, item in items do
+		local active = config.bundle == item.name
+		local object = button(item.name .. (active and "  [ON]" or ""), 2, (index - 1) * 40 + 2, 310, 34, packs)
+		object.BackgroundColor3 = active and accent or Color3.fromRGB(90, 90, 90)
+		object.Activated:Connect(function()
+			config.bundle = active and "" or item.name
+			save()
+			showbundles()
+			applybundle()
+		end)
+	end
+end
 
 local idbox = create("TextBox", {Size = UDim2.fromOffset(240, 26), BackgroundColor3 = Color3.fromRGB(40, 40, 40), BorderSizePixel = 2, BorderColor3 = white, TextColor3 = white, Font = Enum.Font.SourceSans, TextSize = 16, Text = "", PlaceholderText = "emote or animation id", ClearTextOnFocus = false}, library)
 local addbutton = button("Add", 248, 0, 72, 26, library)
@@ -749,8 +863,12 @@ end
 
 local function show(name)
 	tab = name
-	settings.Visible = name ~= "emotes"
+	settings.Visible = name == "settings"
 	library.Visible = name == "emotes"
+	packs.Visible = name == "bundles"
+	if name == "bundles" then
+		showbundles()
+	end
 	refresh()
 	showcards()
 end
@@ -783,6 +901,10 @@ end)
 following.Activated:Connect(function()
 	shelf += 1
 	showcards()
+end)
+
+bundlestab.Activated:Connect(function()
+	show("bundles")
 end)
 
 settingstab.Activated:Connect(function()
@@ -846,6 +968,10 @@ local function togglemenu()
 			toggle()
 		end
 		pick(target)
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if tab == "bundles" and humanoid and humanoid.RigType ~= Enum.HumanoidRigType.R15 then
+			show("settings")
+		end
 		showcards()
 	else
 		grid:ClearAllChildren()
@@ -871,6 +997,9 @@ local function build()
 	equipped()
 	draw()
 	preload()
+	if config.bundle ~= "" then
+		task.spawn(applybundle)
+	end
 	local humanoid = player.Character.Humanoid
 	if running then
 		running:Disconnect()
@@ -933,6 +1062,16 @@ connect(input.InputBegan, function(key, typing)
 		page += key.KeyCode == Enum.KeyCode.E and 1 or -1
 		play(clicksound)
 		draw()
+	elseif gui.Enabled and key.UserInputType == Enum.UserInputType.MouseButton2 then
+		local index = pointed()
+		if index then
+			local name = list[index].name
+			config.muted[name] = not config.muted[name] or nil
+			save()
+			play(clicksound)
+			select(nil)
+			draw()
+		end
 	elseif gui.Enabled and key.UserInputType == Enum.UserInputType.MouseButton1 then
 		local index = pointed()
 		if index then
@@ -970,6 +1109,20 @@ end
 
 refresh()
 setwheel(config.wheelkey ~= "Period")
+
+task.spawn(function()
+	for attempt = 1, 20 do
+		local success = pcall(startergui.SetCore, startergui, "SendNotification", {
+			Title = "Animations Library",
+			Text = (reloaded and "Reloaded" or "Loaded") .. " - v" .. scriptversion,
+			Duration = 6,
+		})
+		if success then
+			break
+		end
+		task.wait(0.5)
+	end
+end)
 
 task.spawn(function()
 	local lastcharacter, lastlook
