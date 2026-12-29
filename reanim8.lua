@@ -76,6 +76,41 @@ local queued = false
 local queue = queue_on_teleport or queueonteleport
 local link = "https://raw.githubusercontent.com/yaetheris/sprojects_/refs/heads/main/reanim8.lua"
 
+local httpservice = game:GetService("HttpService")
+local configfile = "animations_library.json"
+local config = {
+	primary = {120, 80, 255},
+	secondary = {20, 20, 24},
+	opacity = 1,
+	size = 1,
+	menukey = "Comma",
+	wheelkey = "Period",
+}
+
+pcall(function()
+	if isfile(configfile) then
+		for key, value in httpservice:JSONDecode(readfile(configfile)) do
+			if type(value) == type(config[key]) then
+				config[key] = value
+			end
+		end
+	end
+end)
+
+local function save()
+	pcall(function()
+		writefile(configfile, httpservice:JSONEncode(config))
+	end)
+end
+
+local function color(value)
+	return Color3.fromRGB(value[1], value[2], value[3])
+end
+
+local function fade(base)
+	return 1 - (1 - base) * config.opacity
+end
+
 local function setwheel(enabled)
 	pcall(function()
 		startergui:SetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu, enabled)
@@ -371,7 +406,7 @@ local function highlight(index, active)
 	end
 	tween:Create(slice.scale, info, {Scale = size}):Play()
 	tween:Create(slice.label, info, {TextSize = active and 19 or 15, Position = UDim2.new(0.5, slice.x * size, 0.5, slice.y * size)}):Play()
-	tween:Create(slice.canvas, info, {GroupTransparency = active and 0.15 or 0.45}):Play()
+	tween:Create(slice.canvas, info, {GroupTransparency = fade(active and 0.15 or 0.45)}):Play()
 end
 
 local function select(index)
@@ -399,16 +434,7 @@ local function select(index)
 	end
 end
 
-local function toggle()
-	select(nil)
-	gui.Enabled = not gui.Enabled
-	setblur(gui.Enabled and 12 or 0)
-	if gui.Enabled then
-		makedoll()
-		scale.Scale = 0.7
-		tween:Create(scale, TweenInfo.new(0.2, Enum.EasingStyle.Back), {Scale = 1}):Play()
-	end
-end
+local menu, refresh, toggle
 
 local function draw()
 	ring:ClearAllChildren()
@@ -426,7 +452,7 @@ local function draw()
 	for index = 1, 8 do
 		local data = list[index]
 		local start = (index - 1) * size - 90 - size / 2
-		local canvas = create("CanvasGroup", {Size = UDim2.fromScale(1, 1), Position = center, AnchorPoint = middle, BackgroundTransparency = 1, GroupTransparency = 0.45}, ring)
+		local canvas = create("CanvasGroup", {Size = UDim2.fromScale(1, 1), Position = center, AnchorPoint = middle, BackgroundTransparency = 1, GroupTransparency = fade(0.45)}, ring)
 		for degrees = start + 0.5, start + size - 0.5, 1 do
 			local angle = math.rad(degrees)
 			create("Frame", {
@@ -436,7 +462,7 @@ local function draw()
 				AnchorPoint = middle,
 				Rotation = degrees,
 				BorderSizePixel = 0,
-				BackgroundColor3 = Color3.fromRGB(190, 150, 255),
+				BackgroundColor3 = accent:Lerp(Color3.new(1, 1, 1), 0.35),
 				BackgroundTransparency = 1,
 			}, canvas)
 			create("Frame", {
@@ -458,11 +484,154 @@ local function draw()
 			TextWrapped = true,
 			BackgroundTransparency = 1,
 			TextColor3 = Color3.new(1, 1, 1),
+			TextTransparency = 1 - config.opacity,
 			Font = Enum.Font.GothamBold,
 			TextSize = 15,
 			Text = data and data.name or "",
 		}, labels)
 		slices[index] = {canvas = canvas, scale = create("UIScale", {}, canvas), label = label, x = x, y = y}
+	end
+end
+
+menu = create("ScreenGui", {ResetOnSpawn = false, Enabled = false}, gui.Parent)
+local panel = create("Frame", {Size = UDim2.fromOffset(320, 450), Position = center, AnchorPoint = middle, BorderSizePixel = 0}, menu)
+local panelscale = create("UIScale", {}, panel)
+create("UICorner", {CornerRadius = UDim.new(0, 12)}, panel)
+local border = create("UIStroke", {Thickness = 2}, panel)
+
+local function text(content, y, parent)
+	return create("TextLabel", {Size = UDim2.new(1, -30, 0, 20), Position = UDim2.fromOffset(15, y), BackgroundTransparency = 1, TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, Text = content}, parent)
+end
+
+local fills = {}
+local swatches = {}
+local dragging
+
+function refresh()
+	accent = color(config.primary)
+	dark = color(config.secondary)
+	gray = dark:Lerp(Color3.new(1, 1, 1), 0.15)
+	view.BackgroundColor3 = dark
+	view.BackgroundTransparency = fade(0.2)
+	view.ImageTransparency = 1 - config.opacity
+	pagetext.TextTransparency = 1 - config.opacity
+	title.TextTransparency = 1 - config.opacity
+	panel.BackgroundColor3 = dark
+	panel.BackgroundTransparency = fade(0.1)
+	panelscale.Scale = math.min(1, workspace.CurrentCamera.ViewportSize.Y / 500)
+	border.Color = accent
+	for _, item in fills do
+		item.bar.BackgroundColor3 = accent
+		item.bar.Size = UDim2.fromScale((item.get() - item.min) / (item.max - item.min), 1)
+		item.label.Text = item.name .. ": " .. math.floor(item.get() * item.shown + 0.5)
+	end
+	for key, swatch in swatches do
+		swatch.BackgroundColor3 = color(config[key])
+	end
+end
+
+local function slider(name, y, min, max, shown, get, set)
+	local label = text(name, y, panel)
+	local back = create("TextButton", {Size = UDim2.new(1, -30, 0, 8), Position = UDim2.fromOffset(15, y + 23), BackgroundColor3 = Color3.fromRGB(90, 90, 100), BorderSizePixel = 0, Text = "", AutoButtonColor = false}, panel)
+	local bar = create("Frame", {BorderSizePixel = 0}, back)
+	local item = {name = name, label = label, back = back, bar = bar, min = min, max = max, shown = shown, get = get, set = set}
+	table.insert(fills, item)
+	back.InputBegan:Connect(function(key)
+		if key.UserInputType == Enum.UserInputType.MouseButton1 or key.UserInputType == Enum.UserInputType.Touch then
+			dragging = item
+		end
+	end)
+end
+
+local function channels(name, key, y)
+	text(name, y, panel)
+	swatches[key] = create("Frame", {Size = UDim2.fromOffset(40, 16), Position = UDim2.new(1, -55, 0, y + 2)}, panel)
+	for index, letter in {"R", "G", "B"} do
+		slider(letter, y + 22 + (index - 1) * 36, 0, 255, 1, function()
+			return config[key][index]
+		end, function(value)
+			config[key][index] = math.floor(value + 0.5)
+		end)
+	end
+end
+
+channels("Primary color", "primary", 10)
+channels("Secondary color", "secondary", 140)
+
+slider("Opacity %", 272, 0.3, 1, 100, function()
+	return config.opacity
+end, function(value)
+	config.opacity = value
+end)
+
+slider("Wheel size %", 312, 0.5, 1.2, 100, function()
+	return config.size
+end, function(value)
+	config.size = value
+end)
+
+local waiting
+
+local function keybutton(name, key, y)
+	local button = create("TextButton", {Size = UDim2.new(1, -30, 0, 34), Position = UDim2.fromOffset(15, y), BackgroundColor3 = Color3.fromRGB(70, 70, 80), BorderSizePixel = 0, TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14, Text = name .. ": " .. config[key]}, panel)
+	create("UICorner", {}, button)
+	button.Activated:Connect(function()
+		button.Text = name .. ": press a key..."
+		waiting = {name = name, key = key, button = button}
+	end)
+end
+
+keybutton("Menu key", "menukey", 362)
+keybutton("Wheel key", "wheelkey", 404)
+
+connect(input.InputChanged, function(key)
+	if dragging and (key.UserInputType == Enum.UserInputType.MouseMovement or key.UserInputType == Enum.UserInputType.Touch) then
+		local amount = math.clamp((key.Position.X - dragging.back.AbsolutePosition.X) / dragging.back.AbsoluteSize.X, 0, 1)
+		dragging.set(dragging.min + (dragging.max - dragging.min) * amount)
+		refresh()
+	end
+end)
+
+connect(input.InputEnded, function(key)
+	if dragging and (key.UserInputType == Enum.UserInputType.MouseButton1 or key.UserInputType == Enum.UserInputType.Touch) then
+		dragging = nil
+		save()
+	end
+end)
+
+local function bind(key)
+	local name = key.KeyCode.Name
+	local other = waiting.key == "menukey" and config.wheelkey or config.menukey
+	if name ~= "Escape" and name ~= "Q" and name ~= "E" and name ~= other then
+		config[waiting.key] = name
+		save()
+		setwheel(config.wheelkey ~= "Period")
+	end
+	waiting.button.Text = waiting.name .. ": " .. config[waiting.key]
+	waiting = nil
+end
+
+local function togglemenu()
+	menu.Enabled = not menu.Enabled
+	if menu.Enabled then
+		if gui.Enabled then
+			toggle()
+		end
+		refresh()
+	end
+end
+
+function toggle()
+	select(nil)
+	gui.Enabled = not gui.Enabled
+	setblur(gui.Enabled and 12 or 0)
+	if gui.Enabled then
+		menu.Enabled = false
+		refresh()
+		draw()
+		makedoll()
+		scale.Scale = 0.7 * config.size
+		tween:Create(scale, TweenInfo.new(0.2, Enum.EasingStyle.Back), {Scale = config.size}):Play()
 	end
 end
 
@@ -484,7 +653,7 @@ end
 
 local function pointed()
 	local offset = input:GetMouseLocation() - workspace.CurrentCamera.ViewportSize / 2
-	if offset.Magnitude < 110 or offset.Magnitude > 215 then
+	if offset.Magnitude < 110 * config.size or offset.Magnitude > 215 * config.size then
 		return nil
 	end
 	local size = 45
@@ -494,11 +663,13 @@ local function pointed()
 end
 
 connect(game:GetService("RunService").RenderStepped, function()
-	setwheel(false)
-	local guiservice = game:GetService("GuiService")
-	local success, opened = pcall(guiservice.GetEmotesMenuOpen, guiservice)
-	if success and opened then
-		pcall(guiservice.SetEmotesMenuOpen, guiservice, false)
+	if config.wheelkey == "Period" then
+		setwheel(false)
+		local guiservice = game:GetService("GuiService")
+		local success, opened = pcall(guiservice.GetEmotesMenuOpen, guiservice)
+		if success and opened then
+			pcall(guiservice.SetEmotesMenuOpen, guiservice, false)
+		end
 	end
 	if gui.Enabled then
 		select(pointed())
@@ -513,11 +684,19 @@ connect(player.OnTeleport, function()
 end)
 
 connect(input.InputBegan, function(key, typing)
+	if waiting then
+		if key.UserInputType == Enum.UserInputType.Keyboard then
+			bind(key)
+		end
+		return
+	end
 	if typing then
 		return
 	end
-	if key.KeyCode == Enum.KeyCode.Period then
+	if key.KeyCode.Name == config.wheelkey then
 		toggle()
+	elseif key.KeyCode.Name == config.menukey then
+		togglemenu()
 	elseif gui.Enabled and (key.KeyCode == Enum.KeyCode.Q or key.KeyCode == Enum.KeyCode.E) then
 		select(nil)
 		page += key.KeyCode == Enum.KeyCode.E and 1 or -1
@@ -540,6 +719,7 @@ global.animations_exit = function()
 		connection:Disconnect()
 	end
 	gui:Destroy()
+	menu:Destroy()
 	blur:Destroy()
 	setwheel(true)
 	global.animations_exit = nil
@@ -557,7 +737,8 @@ local function appearance(humanoid)
 	return table.concat(parts, "|")
 end
 
-setwheel(false)
+refresh()
+setwheel(config.wheelkey ~= "Period")
 
 task.spawn(function()
 	local lastcharacter, lastlook
