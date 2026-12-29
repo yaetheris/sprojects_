@@ -79,12 +79,13 @@ local link = "https://raw.githubusercontent.com/yaetheris/sprojects_/refs/heads/
 local httpservice = game:GetService("HttpService")
 local configfile = "animations_library.json"
 local config = {
-	primary = {120, 80, 255},
+	primary = {220, 40, 50},
 	secondary = {20, 20, 24},
 	opacity = 1,
 	size = 1,
 	menukey = "Comma",
 	wheelkey = "Period",
+	custom = {R6 = {}, R15 = {}},
 }
 
 pcall(function()
@@ -96,6 +97,26 @@ pcall(function()
 		end
 	end
 end)
+
+if table.concat(config.primary, ",") == "120,80,255" then
+	config.primary = {220, 40, 50}
+end
+config.custom.R6 = config.custom.R6 or {}
+config.custom.R15 = config.custom.R15 or {}
+
+local catalog = {}
+pcall(function()
+	catalog = loadstring(game:HttpGet("https://raw.githubusercontent.com/yaetheris/sprojects_/refs/heads/main/storage/reanim8.lua"))()
+end)
+
+local function pagesfor(rig)
+	local pages = table.clone(emotes[rig])
+	local extra = config.custom[rig.Name]
+	for start = 1, #extra, 8 do
+		table.insert(pages, {table.unpack(extra, start, math.min(start + 7, #extra))})
+	end
+	return pages
+end
 
 local function save()
 	pcall(function()
@@ -209,7 +230,6 @@ local function load(humanoid, id)
 	local animation = create("Animation", {AnimationId = address(id)})
 	local success, track = pcall(animator.LoadAnimation, animator, animation)
 	if success then
-		track.Looped = true
 		return track
 	end
 end
@@ -253,22 +273,28 @@ local function straighten(model)
 	end
 end
 
-local function makedoll()
-	world:ClearAllChildren()
+local function copy(parent, lens)
 	local character = player.Character
 	character.Archivable = true
-	doll = character:Clone()
-	for _, object in doll:GetDescendants() do
+	local model = character:Clone()
+	for _, object in model:GetDescendants() do
 		if object:IsA("LuaSourceContainer") or object:IsA("Animator") or object:IsA("Sound") or object:IsA("Sparkles") then
 			object:Destroy()
 		end
 	end
-	straighten(doll)
-	doll.HumanoidRootPart.Anchored = true
-	doll.Parent = world
-	camera.CFrame = CFrame.lookAt(Vector3.new(0, 0.5, -10), Vector3.new(0, -0.3, 0))
+	straighten(model)
+	model.HumanoidRootPart.Anchored = true
+	model.Parent = parent
+	lens.CFrame = CFrame.lookAt(Vector3.new(0, 0.5, -10), Vector3.new(0, -0.3, 0))
+	return model
+end
+
+local function makedoll()
+	world:ClearAllChildren()
+	doll = copy(world, camera)
 	local idle = load(doll.Humanoid, idles[doll.Humanoid.RigType])
 	if idle then
+		idle.Looped = true
 		idle.Priority = Enum.AnimationPriority.Idle
 		idle:Play()
 	end
@@ -286,7 +312,7 @@ local function preload()
 		table.insert(assets, sounds[id])
 	end
 
-	for _, data in emotes[player.Character.Humanoid.RigType] do
+	for _, data in pagesfor(player.Character.Humanoid.RigType) do
 		for _, item in data do
 			table.insert(assets, create("Animation", {AnimationId = address(item.id)}))
 			if item.sound then
@@ -428,6 +454,7 @@ local function select(index)
 		title.Text = list[index].name
 		preview = load(doll.Humanoid, list[index].id)
 		if preview then
+			preview.Looped = true
 			preview.Priority = Enum.AnimationPriority.Action
 			preview:Play()
 		end
@@ -440,7 +467,7 @@ local function draw()
 	ring:ClearAllChildren()
 	labels:ClearAllChildren()
 	table.clear(slices)
-	local pages = emotes[player.Character:WaitForChild("Humanoid").RigType]
+	local pages = pagesfor(player.Character:WaitForChild("Humanoid").RigType)
 	page = (page - 1) % #pages + 1
 	list = pages[page]
 	local dots = {}
@@ -453,7 +480,7 @@ local function draw()
 		local data = list[index]
 		local start = (index - 1) * size - 90 - size / 2
 		local canvas = create("CanvasGroup", {Size = UDim2.fromScale(1, 1), Position = center, AnchorPoint = middle, BackgroundTransparency = 1, GroupTransparency = fade(0.45)}, ring)
-		for degrees = start + 0.5, start + size - 0.5, 1 do
+		for degrees = start + 2, start + size - 2, 1 do
 			local angle = math.rad(degrees)
 			create("Frame", {
 				Name = "rim",
@@ -494,101 +521,302 @@ local function draw()
 end
 
 menu = create("ScreenGui", {ResetOnSpawn = false, Enabled = false}, gui.Parent)
-local panel = create("Frame", {Size = UDim2.fromOffset(320, 450), Position = center, AnchorPoint = middle, BorderSizePixel = 0}, menu)
+local white = Color3.new(1, 1, 1)
+local panel = create("Frame", {Size = UDim2.fromOffset(340, 400), Position = center, AnchorPoint = middle, BorderSizePixel = 2, BorderColor3 = white, Active = true}, menu)
 local panelscale = create("UIScale", {}, panel)
-create("UICorner", {CornerRadius = UDim.new(0, 12)}, panel)
-local border = create("UIStroke", {Thickness = 2}, panel)
+local bar = create("TextButton", {Size = UDim2.new(1, 0, 0, 30), BorderSizePixel = 0, Text = "  Animations Library", TextColor3 = white, Font = Enum.Font.SourceSansBold, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left, TextStrokeTransparency = 0.3, AutoButtonColor = false}, panel)
+local dragging, waiting, tab
 
-local function text(content, y, parent)
-	return create("TextLabel", {Size = UDim2.new(1, -30, 0, 20), Position = UDim2.fromOffset(15, y), BackgroundTransparency = 1, TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, Text = content}, parent)
+local function button(content, x, y, width, height, parent)
+	return create("TextButton", {Size = UDim2.fromOffset(width, height), Position = UDim2.fromOffset(x, y), BackgroundColor3 = Color3.fromRGB(90, 90, 90), BorderSizePixel = 2, BorderColor3 = Color3.fromRGB(30, 30, 30), TextColor3 = white, Font = Enum.Font.SourceSansBold, TextSize = 16, Text = content, TextWrapped = true}, parent)
 end
 
-local fills = {}
-local swatches = {}
-local dragging
+local function text(content, x, y, parent)
+	return create("TextLabel", {Size = UDim2.fromOffset(300, 18), Position = UDim2.fromOffset(x, y), BackgroundTransparency = 1, TextColor3 = white, Font = Enum.Font.SourceSansBold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left, Text = content}, parent)
+end
+
+local function pressed(object, callback)
+	object.InputBegan:Connect(function(key)
+		if key.UserInputType == Enum.UserInputType.MouseButton1 or key.UserInputType == Enum.UserInputType.Touch then
+			callback(key.Position)
+		end
+	end)
+end
+
+local close = button("X", 308, 3, 26, 22, bar)
+close.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+
+local settings = create("Frame", {Size = UDim2.fromOffset(320, 325), Position = UDim2.fromOffset(10, 68), BackgroundTransparency = 1}, panel)
+local library = create("Frame", {Size = settings.Size, Position = settings.Position, BackgroundTransparency = 1, Visible = false}, panel)
+local settingstab = button("Settings", 10, 36, 157, 24, panel)
+local emotestab = button("Emotes", 173, 36, 157, 24, panel)
+
+local target = "primary"
+local hue, sat, value = 0, 0, 0
+local primarybutton = button("Primary", 0, 0, 157, 24, settings)
+local secondarybutton = button("Secondary", 163, 0, 157, 24, settings)
+
+local square = create("TextButton", {Size = UDim2.fromOffset(320, 110), Position = UDim2.fromOffset(0, 32), BorderSizePixel = 0, Text = "", AutoButtonColor = false}, settings)
+local whiteness = create("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = white, BorderSizePixel = 0}, square)
+create("UIGradient", {Transparency = NumberSequence.new(0, 1)}, whiteness)
+local blackness = create("Frame", {Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(), BorderSizePixel = 0}, square)
+create("UIGradient", {Transparency = NumberSequence.new(1, 0), Rotation = 90}, blackness)
+
+local rainbow = create("TextButton", {Size = UDim2.fromOffset(320, 14), Position = UDim2.fromOffset(0, 152), BackgroundColor3 = white, BorderSizePixel = 0, Text = "", AutoButtonColor = false}, settings)
+local keys = {}
+for index = 0, 6 do
+	table.insert(keys, ColorSequenceKeypoint.new(index / 6, Color3.fromHSV(index / 6 % 1, 1, 1)))
+end
+create("UIGradient", {Color = ColorSequence.new(keys)}, rainbow)
+
+local function ball(parent)
+	local object = create("Frame", {Size = UDim2.fromOffset(14, 14), AnchorPoint = middle, ZIndex = 3}, parent)
+	create("UICorner", {CornerRadius = UDim.new(1, 0)}, object)
+	create("UIStroke", {Thickness = 2, Color = white}, object)
+	return object
+end
+
+local dot, huedot = ball(square), ball(rainbow)
+local sliders = {}
 
 function refresh()
 	accent = color(config.primary)
 	dark = color(config.secondary)
-	gray = dark:Lerp(Color3.new(1, 1, 1), 0.15)
+	gray = dark:Lerp(white, 0.15)
 	view.BackgroundColor3 = dark
 	view.BackgroundTransparency = fade(0.2)
 	view.ImageTransparency = 1 - config.opacity
 	pagetext.TextTransparency = 1 - config.opacity
 	title.TextTransparency = 1 - config.opacity
 	panel.BackgroundColor3 = dark
-	panel.BackgroundTransparency = fade(0.1)
-	panelscale.Scale = math.min(1, workspace.CurrentCamera.ViewportSize.Y / 500)
-	border.Color = accent
-	for _, item in fills do
-		item.bar.BackgroundColor3 = accent
-		item.bar.Size = UDim2.fromScale((item.get() - item.min) / (item.max - item.min), 1)
-		item.label.Text = item.name .. ": " .. math.floor(item.get() * item.shown + 0.5)
-	end
-	for key, swatch in swatches do
-		swatch.BackgroundColor3 = color(config[key])
+	panel.BackgroundTransparency = fade(0.3)
+	panelscale.Scale = math.min(1, workspace.CurrentCamera.ViewportSize.Y / 460)
+	bar.BackgroundColor3 = accent
+	settingstab.BackgroundColor3 = tab == "emotes" and Color3.fromRGB(90, 90, 90) or accent
+	emotestab.BackgroundColor3 = tab == "emotes" and accent or Color3.fromRGB(90, 90, 90)
+	primarybutton.BorderColor3 = target == "primary" and white or Color3.fromRGB(30, 30, 30)
+	secondarybutton.BorderColor3 = target == "secondary" and white or Color3.fromRGB(30, 30, 30)
+	square.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
+	dot.Position = UDim2.fromScale(sat, 1 - value)
+	dot.BackgroundColor3 = color(config[target])
+	huedot.Position = UDim2.fromScale(hue, 0.5)
+	huedot.BackgroundColor3 = square.BackgroundColor3
+	for _, item in sliders do
+		item.fill.BackgroundColor3 = accent
+		item.fill.Size = UDim2.fromScale((config[item.key] - item.min) / (item.max - item.min), 1)
+		item.label.Text = item.name .. ": " .. math.floor(config[item.key] * 100 + 0.5) .. "%"
 	end
 end
 
-local function slider(name, y, min, max, shown, get, set)
-	local label = text(name, y, panel)
-	local back = create("TextButton", {Size = UDim2.new(1, -30, 0, 8), Position = UDim2.fromOffset(15, y + 23), BackgroundColor3 = Color3.fromRGB(90, 90, 100), BorderSizePixel = 0, Text = "", AutoButtonColor = false}, panel)
-	local bar = create("Frame", {BorderSizePixel = 0}, back)
-	local item = {name = name, label = label, back = back, bar = bar, min = min, max = max, shown = shown, get = get, set = set}
-	table.insert(fills, item)
-	back.InputBegan:Connect(function(key)
-		if key.UserInputType == Enum.UserInputType.MouseButton1 or key.UserInputType == Enum.UserInputType.Touch then
-			dragging = item
+local function pick(name)
+	target = name
+	hue, sat, value = color(config[name]):ToHSV()
+	refresh()
+end
+
+local function paint()
+	local result = Color3.fromHSV(hue, sat, value)
+	config[target] = {math.floor(result.R * 255 + 0.5), math.floor(result.G * 255 + 0.5), math.floor(result.B * 255 + 0.5)}
+	refresh()
+end
+
+local function drag(object, callback)
+	pressed(object, function(position)
+		dragging = function(point)
+			local offset = point - Vector3.new(object.AbsolutePosition.X, object.AbsolutePosition.Y, 0)
+			callback(math.clamp(offset.X / object.AbsoluteSize.X, 0, 1), math.clamp(offset.Y / object.AbsoluteSize.Y, 0, 1))
 		end
+		dragging(position)
 	end)
 end
 
-local function channels(name, key, y)
-	text(name, y, panel)
-	swatches[key] = create("Frame", {Size = UDim2.fromOffset(40, 16), Position = UDim2.new(1, -55, 0, y + 2)}, panel)
-	for index, letter in {"R", "G", "B"} do
-		slider(letter, y + 22 + (index - 1) * 36, 0, 255, 1, function()
-			return config[key][index]
-		end, function(value)
-			config[key][index] = math.floor(value + 0.5)
+drag(square, function(x, y)
+	sat, value = x, 1 - y
+	paint()
+end)
+
+drag(rainbow, function(x)
+	hue = math.min(x, 0.999)
+	paint()
+end)
+
+local function slider(name, key, y, min, max)
+	local label = text(name, 0, y, settings)
+	local back = create("TextButton", {Size = UDim2.fromOffset(320, 10), Position = UDim2.fromOffset(0, y + 22), BackgroundColor3 = Color3.fromRGB(90, 90, 90), BorderSizePixel = 0, Text = "", AutoButtonColor = false}, settings)
+	local fill = create("Frame", {BorderSizePixel = 0}, back)
+	table.insert(sliders, {name = name, key = key, min = min, max = max, label = label, fill = fill})
+	drag(back, function(x)
+		config[key] = min + (max - min) * x
+		refresh()
+	end)
+end
+
+slider("Opacity", "opacity", 176, 0.3, 1)
+slider("Wheel size", "size", 216, 0.5, 1.2)
+
+local function keybutton(name, key, y)
+	local object = button(name .. ": " .. config[key], 0, y, 320, 28, settings)
+	object.Activated:Connect(function()
+		object.Text = name .. ": press a key..."
+		waiting = {name = name, key = key, button = object}
+	end)
+end
+
+keybutton("Menu key", "menukey", 260)
+keybutton("Wheel key", "wheelkey", 296)
+
+local idbox = create("TextBox", {Size = UDim2.fromOffset(240, 26), BackgroundColor3 = Color3.fromRGB(40, 40, 40), BorderSizePixel = 2, BorderColor3 = white, TextColor3 = white, Font = Enum.Font.SourceSans, TextSize = 16, Text = "", PlaceholderText = "emote or animation id", ClearTextOnFocus = false}, library)
+local addbutton = button("Add", 248, 0, 72, 26, library)
+local grid = create("Frame", {Size = UDim2.fromOffset(320, 250), Position = UDim2.fromOffset(0, 36), BackgroundTransparency = 1}, library)
+local previous = button("<", 0, 296, 60, 26, library)
+local following = button(">", 260, 296, 60, 26, library)
+local pagelabel = text("", 0, 300, library)
+pagelabel.Size = UDim2.fromOffset(320, 18)
+pagelabel.TextXAlignment = Enum.TextXAlignment.Center
+pagelabel.ZIndex = 0
+local shelf = 1
+
+local function chosen(rig, id)
+	for index, item in config.custom[rig] do
+		if item.id == id then
+			return index
+		end
+	end
+end
+
+local function showcards()
+	grid:ClearAllChildren()
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not (menu.Enabled and tab == "emotes" and humanoid) then
+		return
+	end
+	local rig = humanoid.RigType.Name
+	local items = {}
+	local seen = {}
+	for _, source in {catalog[rig] or {}, config.custom[rig]} do
+		for _, item in source do
+			if not seen[item.id] then
+				seen[item.id] = true
+				table.insert(items, item)
+			end
+		end
+	end
+	local total = math.max(1, math.ceil(#items / 6))
+	shelf = (shelf - 1) % total + 1
+	pagelabel.Text = #items == 0 and "No emotes yet" or shelf .. " / " .. total
+	for slot = 1, 6 do
+		local item = items[(shelf - 1) * 6 + slot]
+		if not item then
+			break
+		end
+		local card = button("", (slot - 1) % 3 * 108, math.floor((slot - 1) / 3) * 126, 102, 120, grid)
+		local window = create("ViewportFrame", {Size = UDim2.new(1, 0, 0, 86), BackgroundTransparency = 1}, card)
+		local lens = create("Camera", {FieldOfView = 40}, window)
+		window.CurrentCamera = lens
+		local model = copy(create("WorldModel", {}, window), lens)
+		create("TextLabel", {Size = UDim2.new(1, 0, 0, 32), Position = UDim2.fromOffset(0, 86), BackgroundTransparency = 1, TextColor3 = white, Font = Enum.Font.SourceSansBold, TextSize = 15, TextWrapped = true, Text = item.name}, card)
+		local function mark()
+			card.BackgroundColor3 = chosen(rig, item.id) and accent or Color3.fromRGB(60, 60, 60)
+		end
+		mark()
+		local track
+		card.MouseEnter:Connect(function()
+			track = track or load(model.Humanoid, item.id)
+			if track then
+				track.Looped = true
+				track.Priority = Enum.AnimationPriority.Action
+				track:Play()
+			end
+		end)
+		card.MouseLeave:Connect(function()
+			if track then
+				track:Stop()
+			end
+		end)
+		card.Activated:Connect(function()
+			local index = chosen(rig, item.id)
+			if index then
+				table.remove(config.custom[rig], index)
+			else
+				table.insert(config.custom[rig], item)
+			end
+			save()
+			preload()
+			mark()
 		end)
 	end
 end
 
-channels("Primary color", "primary", 10)
-channels("Secondary color", "secondary", 140)
-
-slider("Opacity %", 272, 0.3, 1, 100, function()
-	return config.opacity
-end, function(value)
-	config.opacity = value
-end)
-
-slider("Wheel size %", 312, 0.5, 1.2, 100, function()
-	return config.size
-end, function(value)
-	config.size = value
-end)
-
-local waiting
-
-local function keybutton(name, key, y)
-	local button = create("TextButton", {Size = UDim2.new(1, -30, 0, 34), Position = UDim2.fromOffset(15, y), BackgroundColor3 = Color3.fromRGB(70, 70, 80), BorderSizePixel = 0, TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14, Text = name .. ": " .. config[key]}, panel)
-	create("UICorner", {}, button)
-	button.Activated:Connect(function()
-		button.Text = name .. ": press a key..."
-		waiting = {name = name, key = key, button = button}
-	end)
+local function show(name)
+	tab = name
+	settings.Visible = name ~= "emotes"
+	library.Visible = name == "emotes"
+	refresh()
+	showcards()
 end
 
-keybutton("Menu key", "menukey", 362)
-keybutton("Wheel key", "wheelkey", 404)
+addbutton.Activated:Connect(function()
+	local id = tonumber(idbox.Text:match("%d+"))
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not (id and humanoid) then
+		return
+	end
+	local rig = humanoid.RigType.Name
+	local success, info = pcall(function()
+		return game:GetService("MarketplaceService"):GetProductInfo(id)
+	end)
+	local real = animationid(id) or "rbxassetid://" .. id
+	if not chosen(rig, real) then
+		table.insert(config.custom[rig], {name = success and info.Name or "Emote " .. id, id = real})
+		save()
+		preload()
+	end
+	idbox.Text = ""
+	showcards()
+end)
+
+previous.Activated:Connect(function()
+	shelf -= 1
+	showcards()
+end)
+
+following.Activated:Connect(function()
+	shelf += 1
+	showcards()
+end)
+
+settingstab.Activated:Connect(function()
+	show("settings")
+end)
+
+emotestab.Activated:Connect(function()
+	show("emotes")
+end)
+
+primarybutton.Activated:Connect(function()
+	pick("primary")
+end)
+
+secondarybutton.Activated:Connect(function()
+	pick("secondary")
+end)
+
+close.Activated:Connect(function()
+	menu.Enabled = false
+	grid:ClearAllChildren()
+end)
+
+pressed(bar, function(position)
+	local origin = panel.Position
+	dragging = function(point)
+		local moved = point - position
+		panel.Position = origin + UDim2.fromOffset(moved.X, moved.Y)
+	end
+end)
 
 connect(input.InputChanged, function(key)
 	if dragging and (key.UserInputType == Enum.UserInputType.MouseMovement or key.UserInputType == Enum.UserInputType.Touch) then
-		local amount = math.clamp((key.Position.X - dragging.back.AbsolutePosition.X) / dragging.back.AbsoluteSize.X, 0, 1)
-		dragging.set(dragging.min + (dragging.max - dragging.min) * amount)
-		refresh()
+		dragging(key.Position)
 	end
 end)
 
@@ -617,7 +845,10 @@ local function togglemenu()
 		if gui.Enabled then
 			toggle()
 		end
-		refresh()
+		pick(target)
+		showcards()
+	else
+		grid:ClearAllChildren()
 	end
 end
 
