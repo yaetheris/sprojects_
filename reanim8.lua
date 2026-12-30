@@ -10,7 +10,7 @@ local tween = game:GetService("TweenService")
 local player = players.LocalPlayer
 local global = getgenv and getgenv() or _G
 
-local scriptversion = "1.7" 
+local scriptversion = "1.8"
 local reloaded = global.animations_exit ~= nil
 
 if global.animations_exit then
@@ -92,6 +92,8 @@ local config = {
 	muted = {},
 	bundle = "",
 	packs = {},
+	fake = false,
+	fakepack = {},
 }
 
 pcall(function()
@@ -122,6 +124,30 @@ for _, group in catalog.special or {} do
 	end
 end
 
+local fakeids = {
+	[507771019] = 89676212115777,
+	[507776043] = 116571017721759,
+	[507777268] = 78240649545370,
+	[507770453] = 82179945186939,
+	[507770818] = 113442867466734,
+	["rbxassetid://86126483142563"] = "rbxassetid://138213251034021",
+}
+
+local function fakeitem(item)
+	local id = fakeids[item.id]
+	if not id then
+		return item
+	end
+	local data = table.clone(item)
+	data.id = id
+	data.fake = true
+	if item.id == 507770453 then
+		data.loop = false
+	end
+	specials[id] = specials[item.id]
+	return data
+end
+
 local function pagesfor(rig)
 	local pages = table.clone(emotes[rig])
 	local extra = {}
@@ -130,6 +156,15 @@ local function pagesfor(rig)
 	end
 	for start = 1, #extra, 8 do
 		table.insert(pages, {table.unpack(extra, start, math.min(start + 7, #extra))})
+	end
+	if config.fake and rig == Enum.HumanoidRigType.R15 then
+		for number, items in pages do
+			local converted = {}
+			for index, item in items do
+				converted[index] = fakeitem(item)
+			end
+			pages[number] = converted
+		end
 	end
 	return pages
 end
@@ -339,6 +374,9 @@ local function applybundle()
 				chosenbundle = item
 			end
 		end
+	end
+	if config.fake then
+		chosenbundle = config.fakepack
 	end
 	for key, path in parts do
 		local folder = animate:FindFirstChild(path[1])
@@ -578,7 +616,7 @@ local function draw()
 			TextTransparency = 1 - config.opacity,
 			Font = Enum.Font.GothamBold,
 			TextSize = 15,
-			Text = data and (config.muted[data.name] and data.name .. " 🔇" or data.name) or "",
+			Text = data and data.name .. (config.muted[data.name] and " 🔇" or "") .. (data.fake and "\n(fakeR6)" or "") or "",
 		}, labels)
 		slices[index] = {canvas = canvas, scale = create("UIScale", {}, canvas), label = label, x = x, y = y}
 	end
@@ -624,7 +662,7 @@ end
 
 menu = create("ScreenGui", {ResetOnSpawn = false, Enabled = false}, gui.Parent)
 local white = Color3.new(1, 1, 1)
-local panel = create("Frame", {Size = UDim2.fromOffset(340, 464), Position = UDim2.new(0.5, 0, 0.5, -232), AnchorPoint = Vector2.new(0.5, 0), BorderSizePixel = 0, Active = true}, menu)
+local panel = create("Frame", {Size = UDim2.fromOffset(340, 500), Position = UDim2.new(0.5, 0, 0.5, -250), AnchorPoint = Vector2.new(0.5, 0), BorderSizePixel = 0, Active = true}, menu)
 create("UICorner", {CornerRadius = UDim.new(0, 6)}, panel)
 create("UIStroke", {Thickness = 2, Color = white}, panel)
 local panelscale = create("UIScale", {}, panel)
@@ -699,6 +737,7 @@ end
 
 local dot, huedot = ball(square), ball(rainbow)
 local sliders = {}
+local fakebutton
 
 function refresh()
 	accent = color(config.primary)
@@ -711,11 +750,14 @@ function refresh()
 	title.TextTransparency = 1 - config.opacity
 	panel.BackgroundColor3 = dark
 	panel.BackgroundTransparency = fade(0.3)
-	panelscale.Scale = math.min(1, workspace.CurrentCamera.ViewportSize.Y / 510)
+	panelscale.Scale = math.min(1, workspace.CurrentCamera.ViewportSize.Y / 545)
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	local modern = humanoid ~= nil and humanoid.RigType == Enum.HumanoidRigType.R15
 	local width = modern and 102 or 157
 	bundlestab.Visible = modern
+	if fakebutton then
+		fakebutton.Visible = modern
+	end
 	settingstab.Size = UDim2.fromOffset(width, 24)
 	emotestab.Size = UDim2.fromOffset(width, 24)
 	emotestab.Position = UDim2.fromOffset(modern and 119 or 173, 36)
@@ -898,6 +940,24 @@ local function bundledata(item)
 	return data.ready and data or nil
 end
 
+local function faketext()
+	fakebutton.Text = "Fake R6: " .. (config.fake and "ON" or "OFF")
+end
+
+local function ask(message, yes)
+	local box = create("Frame", {Size = UDim2.fromOffset(300, 110), Position = center, AnchorPoint = middle, BackgroundColor3 = Color3.fromRGB(30, 30, 30), BorderSizePixel = 2, BorderColor3 = white, ZIndex = 10, Active = true}, panel)
+	local label = text(message, 10, 10, box)
+	label.Size = UDim2.fromOffset(280, 45)
+	label.TextWrapped = true
+	button("Yes", 20, 68, 120, 30, box).Activated:Connect(function()
+		box:Destroy()
+		yes()
+	end)
+	button("No", 160, 68, 120, 30, box).Activated:Connect(function()
+		box:Destroy()
+	end)
+end
+
 local function showbundles()
 	scroll:ClearAllChildren()
 	local items = {}
@@ -923,7 +983,7 @@ local function showbundles()
 		local active = config.bundle == item.name
 		local object = button(item.name .. (active and "  [ON]" or ""), 2, (index - 1) * 40 + 2, 310, 34, scroll)
 		object.BackgroundColor3 = active and accent or Color3.fromRGB(90, 90, 90)
-		object.Activated:Connect(function()
+		local function use()
 			if active then
 				config.bundle = ""
 			else
@@ -944,9 +1004,50 @@ local function showbundles()
 			save()
 			showbundles()
 			applybundle()
+		end
+		object.Activated:Connect(function()
+			if config.fake then
+				ask("This bundle turns Fake R6 off. Continue?", function()
+					config.fake = false
+					active = false
+					faketext()
+					preload()
+					use()
+				end)
+			else
+				use()
+			end
 		end)
 	end
 end
+
+local function notify(message)
+	pcall(startergui.SetCore, startergui, "SendNotification", {Title = "Animations Library", Text = message, Duration = 6})
+end
+
+fakebutton = button("", 0, 392, 320, 28, settings)
+faketext()
+fakebutton.Activated:Connect(function()
+	config.fake = not config.fake
+	faketext()
+	if config.fake then
+		config.bundle = ""
+		notify("Not every emote has a Fake R6 version")
+		if not config.fakepack.ready then
+			local data = bundledata({name = "Fake R6", bundle = 77437443726256})
+			if data then
+				config.fakepack = data
+			else
+				notify("Could not load the R6 animation pack")
+			end
+		end
+	end
+	save()
+	preload()
+	applybundle()
+end)
+
+
 
 local function findbundles()
 	bundlequery = bundlebox.Text
@@ -1044,7 +1145,7 @@ local function showcards()
 			local lens = create("Camera", {FieldOfView = 40}, window)
 			window.CurrentCamera = lens
 			local model = copy(create("WorldModel", {}, window), lens)
-			local track = load(model.Humanoid, item.id)
+			local track = load(model.Humanoid, config.fake and rig == "R15" and fakeids[item.id] or item.id)
 			if track then
 				track.Looped = true
 				track.Priority = Enum.AnimationPriority.Action
@@ -1094,8 +1195,8 @@ local function show(name)
 	settings.Visible = name == "settings"
 	library.Visible = name == "emotes"
 	packs.Visible = name == "bundles"
-	panel.Size = UDim2.fromOffset(340, name == "settings" and 464 or 400)
-	local height = UDim2.fromOffset(320, name == "settings" and 386 or 322)
+	panel.Size = UDim2.fromOffset(340, name == "settings" and 500 or 400)
+	local height = UDim2.fromOffset(320, name == "settings" and 422 or 322)
 	settings.Size, library.Size, packs.Size = height, height, height
 	if name == "bundles" then
 		showbundles()
@@ -1251,7 +1352,7 @@ local function build()
 	equipped()
 	draw()
 	preload()
-	if config.bundle ~= "" then
+	if config.bundle ~= "" or config.fake then
 		task.spawn(applybundle)
 	end
 	local humanoid = player.Character.Humanoid
