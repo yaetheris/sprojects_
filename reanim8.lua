@@ -10,7 +10,7 @@ local tween = game:GetService("TweenService")
 local player = players.LocalPlayer
 local global = getgenv and getgenv() or _G
 
-local scriptversion = "1.6"
+local scriptversion = "1.7"
 local reloaded = global.animations_exit ~= nil
 
 if global.animations_exit then
@@ -115,9 +115,19 @@ pcall(function()
 	catalog = loadstring(game:HttpGet("https://raw.githubusercontent.com/yaetheris/sprojects_/refs/heads/main/storage/reanim8.lua"))()
 end)
 
+local specials = {}
+for _, group in catalog.special or {} do
+	for _, item in group do
+		specials[item.id] = item
+	end
+end
+
 local function pagesfor(rig)
 	local pages = table.clone(emotes[rig])
-	local extra = config.custom[rig.Name]
+	local extra = {}
+	for _, item in config.custom[rig.Name] do
+		table.insert(extra, specials[item.id] or item)
+	end
 	for start = 1, #extra, 8 do
 		table.insert(pages, {table.unpack(extra, start, math.min(start + 7, #extra))})
 	end
@@ -588,6 +598,30 @@ end
 arrow("<", -1, -1)
 arrow(">", 1, 1)
 
+local function sparkle(index, texture)
+	local slice = slices[index]
+	local size = math.random(14, 24)
+	local x, y = slice.x + math.random(-40, 40), slice.y + math.random(-25, 25)
+	local particle = create("ImageLabel", {Size = UDim2.fromOffset(size, size), Position = UDim2.new(0.5, x, 0.5, y), AnchorPoint = middle, BackgroundTransparency = 1, Image = "rbxthumb://type=Asset&id=" .. texture .. "&w=150&h=150", Rotation = math.random(0, 360), ZIndex = 5}, wheel)
+	local info = TweenInfo.new(0.8, Enum.EasingStyle.Quad)
+	tween:Create(particle, info, {Position = UDim2.new(0.5, x + math.random(-20, 20), 0.5, y - math.random(20, 45)), ImageTransparency = 1, Rotation = particle.Rotation + 90}):Play()
+	task.delay(0.8, particle.Destroy, particle)
+end
+
+local lastsparkle = 0
+
+local function sparkles_update()
+	if os.clock() - lastsparkle < 0.18 then
+		return
+	end
+	lastsparkle = os.clock()
+	for index, item in list do
+		if specials[item.id] and slices[index] then
+			sparkle(index, specials[item.id].particle)
+		end
+	end
+end
+
 menu = create("ScreenGui", {ResetOnSpawn = false, Enabled = false}, gui.Parent)
 local white = Color3.new(1, 1, 1)
 local panel = create("Frame", {Size = UDim2.fromOffset(340, 464), Position = UDim2.new(0.5, 0, 0.5, -232), AnchorPoint = Vector2.new(0.5, 0), BorderSizePixel = 0, Active = true}, menu)
@@ -971,7 +1005,7 @@ local function showcards()
 		items = results
 	else
 		local seen = {}
-		for _, source in {config.custom[rig], catalog[rig] or {}} do
+		for _, source in {catalog.special and catalog.special[rig] or {}, config.custom[rig], catalog[rig] or {}} do
 			for _, item in source do
 				if not seen[item.id] and (query == "" or similar(item.name, query)) then
 					seen[item.id] = true
@@ -992,14 +1026,18 @@ local function showcards()
 		local picture = create("ImageLabel", {Size = UDim2.fromOffset(86, 86), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1, Image = item.emote and "rbxthumb://type=Asset&id=" .. item.emote .. "&w=150&h=150" or ""}, card)
 		create("TextLabel", {Size = UDim2.new(1, 0, 0, 32), Position = UDim2.fromOffset(0, 86), BackgroundTransparency = 1, TextColor3 = white, Font = Enum.Font.SourceSansBold, TextSize = 14, TextWrapped = true, Text = item.name}, card)
 		local function mark()
-			card.BackgroundColor3 = chosen(rig, item) and accent or Color3.fromRGB(60, 60, 60)
+			if specials[item.id] then
+				card.BackgroundColor3 = chosen(rig, item) and Color3.fromRGB(255, 190, 0) or Color3.fromRGB(170, 140, 30)
+				card.UIStroke.Color = chosen(rig, item) and white or Color3.fromRGB(255, 220, 60)
+			else
+				card.BackgroundColor3 = chosen(rig, item) and accent or Color3.fromRGB(60, 60, 60)
+			end
 		end
 		mark()
 		local window
 		local inside = false
-		card.MouseEnter:Connect(function()
-			inside = true
-			if not resolve(item) or not inside or window or not card.Parent then
+		local function showdoll()
+			if not resolve(item) or window or not card.Parent then
 				return
 			end
 			window = create("ViewportFrame", {Size = UDim2.new(1, 0, 0, 86), BackgroundTransparency = 1}, card)
@@ -1013,11 +1051,20 @@ local function showcards()
 				track:Play()
 			end
 			picture.Visible = false
+		end
+		if not item.emote then
+			task.spawn(showdoll)
+		end
+		card.MouseEnter:Connect(function()
+			inside = true
+			if resolve(item) and inside then
+				showdoll()
+			end
 		end)
 		card.MouseLeave:Connect(function()
 			inside = false
-			picture.Visible = true
-			if window then
+			if window and item.emote then
+				picture.Visible = true
 				window:Destroy()
 				window = nil
 			end
@@ -1240,6 +1287,7 @@ connect(game:GetService("RunService").RenderStepped, function()
 	end
 	if gui.Enabled then
 		select(pointed())
+		sparkles_update()
 	end
 end)
 
