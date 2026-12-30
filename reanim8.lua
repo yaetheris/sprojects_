@@ -10,7 +10,7 @@ local tween = game:GetService("TweenService")
 local player = players.LocalPlayer
 local global = getgenv and getgenv() or _G
 
-local scriptversion = "1.2"
+local scriptversion = "1.3"
 local reloaded = global.animations_exit ~= nil
 
 if global.animations_exit then
@@ -92,6 +92,7 @@ local config = {
 	sounds = true,
 	muted = {},
 	bundle = "",
+	packs = {},
 }
 
 pcall(function()
@@ -323,9 +324,11 @@ local function applybundle()
 		return
 	end
 	local chosenbundle = {}
-	for _, item in catalog.bundles or {} do
-		if item.name == config.bundle then
-			chosenbundle = item
+	for _, source in {catalog.bundles or {}, config.packs} do
+		for _, item in source do
+			if item.name == config.bundle then
+				chosenbundle = item
+			end
 		end
 	end
 	for key, path in parts do
@@ -617,7 +620,7 @@ close.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
 
 local settings = create("Frame", {Size = UDim2.fromOffset(320, 395), Position = UDim2.fromOffset(10, 68), BackgroundTransparency = 1}, panel)
 local library = create("Frame", {Size = settings.Size, Position = settings.Position, BackgroundTransparency = 1, Visible = false}, panel)
-local packs = create("ScrollingFrame", {Size = settings.Size, Position = settings.Position, BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Visible = false}, panel)
+local packs = create("Frame", {Size = settings.Size, Position = settings.Position, BackgroundTransparency = 1, Visible = false}, panel)
 local settingstab = button("Settings", 10, 36, 157, 24, panel)
 local emotestab = button("Emotes", 173, 36, 157, 24, panel)
 local bundlestab = button("Bundles", 228, 36, 102, 24, panel)
@@ -765,18 +768,132 @@ end)
 
 text("Right click an emote to mute it", 0, 366, settings)
 
+local editor = game:GetService("AvatarEditorService")
+
+local function search(query, property, kind)
+	local success, result = pcall(function()
+		local params = CatalogSearchParams.new()
+		params.SearchKeyword = query
+		params[property] = {kind}
+		local found, pages = pcall(function()
+			return editor:SearchCatalogAsync(params)
+		end)
+		return found and pages or editor:SearchCatalog(params)
+	end)
+	return success and result or nil
+end
+
+local function distance(first, second)
+	local previousrow = {}
+	for column = 0, #second do
+		previousrow[column] = column
+	end
+	for row = 1, #first do
+		local nextrow = {[0] = row}
+		for column = 1, #second do
+			local cost = first:sub(row, row) == second:sub(column, column) and 0 or 1
+			nextrow[column] = math.min(previousrow[column] + 1, nextrow[column - 1] + 1, previousrow[column - 1] + cost)
+		end
+		previousrow = nextrow
+	end
+	return previousrow[#second]
+end
+
+local function similar(name, query)
+	name, query = name:lower(), query:lower()
+	if name:find(query, 1, true) then
+		return true
+	end
+	for word in name:gmatch("%S+") do
+		if distance(word, query) <= math.floor(#query / 3) then
+			return true
+		end
+	end
+	return false
+end
+
+local function searchbox(hint, parent)
+	local box = create("TextBox", {Size = UDim2.fromOffset(240, 26), BackgroundColor3 = Color3.fromRGB(40, 40, 40), BorderSizePixel = 2, BorderColor3 = white, TextColor3 = white, Font = Enum.Font.SourceSans, TextSize = 16, Text = "", PlaceholderText = hint, ClearTextOnFocus = false}, parent)
+	return box, button("Search", 248, 0, 72, 26, parent)
+end
+
+local bundlebox, bundlebutton = searchbox("bundle name", packs)
+local scroll = create("ScrollingFrame", {Size = UDim2.new(1, 0, 1, -36), Position = UDim2.fromOffset(0, 36), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 6, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new()}, packs)
+local bundleresults = {}
+local bundlequery = ""
+
+local function bundledata(item)
+	if not item.bundle or item.ready then
+		return item
+	end
+	local success, details = pcall(function()
+		return game:GetService("AssetService"):GetBundleDetailsAsync(item.bundle)
+	end)
+	if not success then
+		return
+	end
+	local data = {name = item.name, bundle = item.bundle}
+	for _, asset in details.Items do
+		if asset.Type == "Asset" then
+			local loaded, objects = pcall(game.GetObjects, game, "rbxassetid://" .. asset.Id)
+			for _, object in loaded and objects or {} do
+				for _, animation in object:GetDescendants() do
+					for key, path in parts do
+						if animation:IsA("Animation") and animation.Parent.Name == path[1] and animation.Name == path[2] then
+							data[key] = animation.AnimationId
+							data.ready = true
+						end
+					end
+				end
+			end
+		end
+	end
+	return data.ready and data or nil
+end
+
 local function showbundles()
-	packs:ClearAllChildren()
-	local items = catalog.bundles or {}
+	scroll:ClearAllChildren()
+	local items = {}
+	local seen = {}
+	for _, source in {config.packs, catalog.bundles or {}, bundleresults} do
+		for _, item in source do
+			if not seen[item.name] and (bundlequery == "" or source == bundleresults or similar(item.name, bundlequery)) then
+				seen[item.name] = true
+				table.insert(items, item)
+			end
+		end
+	end
+	for index, item in items do
+		if item.name == config.bundle then
+			table.insert(items, 1, table.remove(items, index))
+			break
+		end
+	end
 	if #items == 0 then
-		text("No bundles yet", 0, 0, packs)
+		text("No bundles found", 0, 0, scroll)
 	end
 	for index, item in items do
 		local active = config.bundle == item.name
-		local object = button(item.name .. (active and "  [ON]" or ""), 2, (index - 1) * 40 + 2, 310, 34, packs)
+		local object = button(item.name .. (active and "  [ON]" or ""), 2, (index - 1) * 40 + 2, 310, 34, scroll)
 		object.BackgroundColor3 = active and accent or Color3.fromRGB(90, 90, 90)
 		object.Activated:Connect(function()
-			config.bundle = active and "" or item.name
+			if active then
+				config.bundle = ""
+			else
+				object.Text = "Loading..."
+				local data = bundledata(item)
+				if not data then
+					object.Text = "Could not load this bundle"
+					return
+				end
+				for position = #config.packs, 1, -1 do
+					if config.packs[position].name == data.name then
+						table.remove(config.packs, position)
+					end
+				end
+				table.insert(config.packs, 1, data)
+				config.bundle = data.name
+			end
 			save()
 			showbundles()
 			applybundle()
@@ -784,8 +901,26 @@ local function showbundles()
 	end
 end
 
-local idbox = create("TextBox", {Size = UDim2.fromOffset(240, 26), BackgroundColor3 = Color3.fromRGB(40, 40, 40), BorderSizePixel = 2, BorderColor3 = white, TextColor3 = white, Font = Enum.Font.SourceSans, TextSize = 16, Text = "", PlaceholderText = "emote or animation id", ClearTextOnFocus = false}, library)
-local addbutton = button("Add", 248, 0, 72, 26, library)
+local function findbundles()
+	bundlequery = bundlebox.Text
+	bundleresults = {}
+	if bundlequery ~= "" then
+		local pages = search(bundlequery, "BundleTypes", Enum.BundleType.Animations)
+		for _, item in pages and pages:GetCurrentPage() or {} do
+			table.insert(bundleresults, {name = item.Name, bundle = item.Id})
+		end
+	end
+	showbundles()
+end
+
+bundlebutton.Activated:Connect(findbundles)
+bundlebox.FocusLost:Connect(function(enter)
+	if enter then
+		findbundles()
+	end
+end)
+
+local idbox, addbutton = searchbox("emote name or id", library)
 local grid = create("Frame", {Size = UDim2.fromOffset(320, 250), Position = UDim2.fromOffset(0, 36), BackgroundTransparency = 1}, library)
 local previous = button("<", 0, 296, 60, 26, library)
 local following = button(">", 260, 296, 60, 26, library)
@@ -794,13 +929,21 @@ pagelabel.Size = UDim2.fromOffset(320, 18)
 pagelabel.TextXAlignment = Enum.TextXAlignment.Center
 pagelabel.ZIndex = 0
 local shelf = 1
+local query = ""
+local results = {}
+local resultpages
 
-local function chosen(rig, id)
-	for index, item in config.custom[rig] do
-		if item.id == id then
+local function chosen(rig, item)
+	for index, saved in config.custom[rig] do
+		if (item.emote and saved.emote == item.emote) or (item.id and saved.id == item.id) then
 			return index
 		end
 	end
+end
+
+local function resolve(item)
+	item.id = item.id or animationid(item.emote)
+	return item.id
 end
 
 local function showcards()
@@ -811,58 +954,78 @@ local function showcards()
 	end
 	local rig = humanoid.RigType.Name
 	local items = {}
-	local seen = {}
-	for _, source in {catalog[rig] or {}, config.custom[rig]} do
-		for _, item in source do
-			if not seen[item.id] then
-				seen[item.id] = true
-				table.insert(items, item)
+	if query ~= "" and rig == "R15" then
+		items = results
+	else
+		local seen = {}
+		for _, source in {config.custom[rig], catalog[rig] or {}} do
+			for _, item in source do
+				if not seen[item.id] and (query == "" or similar(item.name, query)) then
+					seen[item.id] = true
+					table.insert(items, item)
+				end
 			end
 		end
 	end
 	local total = math.max(1, math.ceil(#items / 6))
-	shelf = (shelf - 1) % total + 1
-	pagelabel.Text = #items == 0 and "No emotes yet" or shelf .. " / " .. total
+	shelf = math.clamp(shelf, 1, total)
+	pagelabel.Text = #items == 0 and "No emotes found" or shelf .. " / " .. total
 	for slot = 1, 6 do
 		local item = items[(shelf - 1) * 6 + slot]
 		if not item then
 			break
 		end
 		local card = button("", (slot - 1) % 3 * 108, math.floor((slot - 1) / 3) * 126, 102, 120, grid)
-		local window = create("ViewportFrame", {Size = UDim2.new(1, 0, 0, 86), BackgroundTransparency = 1}, card)
-		local lens = create("Camera", {FieldOfView = 40}, window)
-		window.CurrentCamera = lens
-		local model = copy(create("WorldModel", {}, window), lens)
-		create("TextLabel", {Size = UDim2.new(1, 0, 0, 32), Position = UDim2.fromOffset(0, 86), BackgroundTransparency = 1, TextColor3 = white, Font = Enum.Font.SourceSansBold, TextSize = 15, TextWrapped = true, Text = item.name}, card)
+		local picture = create("ImageLabel", {Size = UDim2.fromOffset(86, 86), Position = UDim2.fromOffset(8, 0), BackgroundTransparency = 1, Image = item.emote and "rbxthumb://type=Asset&id=" .. item.emote .. "&w=150&h=150" or ""}, card)
+		create("TextLabel", {Size = UDim2.new(1, 0, 0, 32), Position = UDim2.fromOffset(0, 86), BackgroundTransparency = 1, TextColor3 = white, Font = Enum.Font.SourceSansBold, TextSize = 14, TextWrapped = true, Text = item.name}, card)
 		local function mark()
-			card.BackgroundColor3 = chosen(rig, item.id) and accent or Color3.fromRGB(60, 60, 60)
+			card.BackgroundColor3 = chosen(rig, item) and accent or Color3.fromRGB(60, 60, 60)
 		end
 		mark()
-		local track
+		local window
+		local inside = false
 		card.MouseEnter:Connect(function()
-			track = track or load(model.Humanoid, item.id)
+			inside = true
+			if not resolve(item) or not inside or window or not card.Parent then
+				return
+			end
+			window = create("ViewportFrame", {Size = UDim2.new(1, 0, 0, 86), BackgroundTransparency = 1}, card)
+			local lens = create("Camera", {FieldOfView = 40}, window)
+			window.CurrentCamera = lens
+			local model = copy(create("WorldModel", {}, window), lens)
+			local track = load(model.Humanoid, item.id)
 			if track then
 				track.Looped = true
 				track.Priority = Enum.AnimationPriority.Action
 				track:Play()
 			end
+			picture.Visible = false
 		end)
 		card.MouseLeave:Connect(function()
-			if track then
-				track:Stop()
+			inside = false
+			picture.Visible = true
+			if window then
+				window:Destroy()
+				window = nil
 			end
 		end)
 		card.Activated:Connect(function()
-			local index = chosen(rig, item.id)
+			local index = chosen(rig, item)
 			if index then
 				table.remove(config.custom[rig], index)
-			else
-				table.insert(config.custom[rig], item)
+			elseif resolve(item) then
+				table.insert(config.custom[rig], {name = item.name, id = item.id, emote = item.emote})
 			end
 			save()
 			preload()
 			mark()
 		end)
+	end
+end
+
+local function collect()
+	for _, item in resultpages and resultpages:GetCurrentPage() or {} do
+		table.insert(results, {name = item.Name, emote = item.Id})
 	end
 end
 
@@ -881,24 +1044,42 @@ local function show(name)
 	showcards()
 end
 
-addbutton.Activated:Connect(function()
-	local id = tonumber(idbox.Text:match("%d+"))
+local function findemotes()
 	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if not (id and humanoid) then
+	if not humanoid then
 		return
 	end
 	local rig = humanoid.RigType.Name
-	local success, info = pcall(function()
-		return game:GetService("MarketplaceService"):GetProductInfo(id)
-	end)
-	local real = animationid(id) or "rbxassetid://" .. id
-	if not chosen(rig, real) then
-		table.insert(config.custom[rig], {name = success and info.Name or "Emote " .. id, id = real})
-		save()
-		preload()
+	local id = tonumber(idbox.Text)
+	if id then
+		local success, info = pcall(function()
+			return game:GetService("MarketplaceService"):GetProductInfo(id)
+		end)
+		local real = animationid(id) or "rbxassetid://" .. id
+		if not chosen(rig, {id = real}) then
+			table.insert(config.custom[rig], {name = success and info.Name or "Emote " .. id, id = real})
+			save()
+			preload()
+		end
+		idbox.Text = ""
 	end
-	idbox.Text = ""
+	query = idbox.Text
+	shelf = 1
+	results = {}
+	resultpages = nil
+	if query ~= "" and rig == "R15" then
+		pagelabel.Text = "Searching..."
+		resultpages = search(query, "AssetTypes", Enum.AvatarAssetType.EmoteAnimation)
+		collect()
+	end
 	showcards()
+end
+
+addbutton.Activated:Connect(findemotes)
+idbox.FocusLost:Connect(function(enter)
+	if enter then
+		findemotes()
+	end
 end)
 
 previous.Activated:Connect(function()
@@ -907,6 +1088,11 @@ previous.Activated:Connect(function()
 end)
 
 following.Activated:Connect(function()
+	if resultpages and query ~= "" and shelf * 6 >= #results and not resultpages.IsFinished then
+		if pcall(resultpages.AdvanceToNextPageAsync, resultpages) then
+			collect()
+		end
+	end
 	shelf += 1
 	showcards()
 end)
