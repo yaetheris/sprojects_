@@ -10,7 +10,7 @@ local tween = game:GetService("TweenService")
 local player = players.LocalPlayer
 local global = getgenv and getgenv() or _G
 
-local scriptversion = "1.5"
+local scriptversion = "1.6"
 local reloaded = global.animations_exit ~= nil
 
 if global.animations_exit then
@@ -1159,7 +1159,7 @@ end)
 local function bind(key)
 	local name = key.KeyCode.Name
 	local other = waiting.key == "menukey" and config.wheelkey or config.menukey
-	if name ~= "Escape" and name ~= other then
+	if name ~= "Escape" and name ~= "Q" and name ~= "E" and name ~= other then
 		config[waiting.key] = name
 		save()
 		setwheel(config.wheelkey ~= "Period")
@@ -1262,6 +1262,11 @@ connect(input.InputBegan, function(key, typing)
 		toggle()
 	elseif key.KeyCode.Name == config.menukey then
 		togglemenu()
+	elseif gui.Enabled and (key.KeyCode == Enum.KeyCode.Q or key.KeyCode == Enum.KeyCode.E) then
+		select(nil)
+		page += key.KeyCode == Enum.KeyCode.E and 1 or -1
+		play(clicksound)
+		draw()
 	elseif gui.Enabled and key.UserInputType == Enum.UserInputType.MouseButton2 then
 		local index = pointed()
 		if index then
