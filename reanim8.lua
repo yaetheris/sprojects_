@@ -10,7 +10,7 @@ local tween = game:GetService("TweenService")
 local player = players.LocalPlayer
 local global = getgenv and getgenv() or _G
 
-local scriptversion = "1.3"
+local scriptversion = "1.4"
 local reloaded = global.animations_exit ~= nil
 
 if global.animations_exit then
@@ -529,7 +529,7 @@ local function draw()
 	for number = 1, #pages do
 		dots[number] = number == page and "●" or "○"
 	end
-	pagetext.Text = "Q   " .. table.concat(dots, " ") .. "   E"
+	pagetext.Text = table.concat(dots, " ")
 	local size = 45
 	for index = 1, 8 do
 		local data = list[index]
@@ -574,6 +574,20 @@ local function draw()
 		slices[index] = {canvas = canvas, scale = create("UIScale", {}, canvas), label = label, x = x, y = y}
 	end
 end
+
+local function arrow(symbol, side, step)
+	local object = create("TextButton", {Size = UDim2.fromOffset(40, 32), Position = UDim2.new(0.5, side * 100, 0, -2), AnchorPoint = middle, BackgroundColor3 = Color3.fromRGB(40, 40, 48), BorderSizePixel = 0, TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 24, Text = symbol}, wheel)
+	create("UICorner", {CornerRadius = UDim.new(0, 6)}, object)
+	object.Activated:Connect(function()
+		select(nil)
+		page += step
+		play(clicksound)
+		draw()
+	end)
+end
+
+arrow("<", -1, -1)
+arrow(">", 1, 1)
 
 menu = create("ScreenGui", {ResetOnSpawn = false, Enabled = false}, gui.Parent)
 local white = Color3.new(1, 1, 1)
@@ -1146,7 +1160,7 @@ end)
 local function bind(key)
 	local name = key.KeyCode.Name
 	local other = waiting.key == "menukey" and config.wheelkey or config.menukey
-	if name ~= "Escape" and name ~= "Q" and name ~= "E" and name ~= other then
+	if name ~= "Escape" and name ~= other then
 		config[waiting.key] = name
 		save()
 		setwheel(config.wheelkey ~= "Period")
@@ -1251,11 +1265,6 @@ connect(input.InputBegan, function(key, typing)
 		toggle()
 	elseif key.KeyCode.Name == config.menukey then
 		togglemenu()
-	elseif gui.Enabled and (key.KeyCode == Enum.KeyCode.Q or key.KeyCode == Enum.KeyCode.E) then
-		select(nil)
-		page += key.KeyCode == Enum.KeyCode.E and 1 or -1
-		play(clicksound)
-		draw()
 	elseif gui.Enabled and key.UserInputType == Enum.UserInputType.MouseButton2 then
 		local index = pointed()
 		if index then
