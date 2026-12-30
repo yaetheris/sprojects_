@@ -10,7 +10,7 @@ local tween = game:GetService("TweenService")
 local player = players.LocalPlayer
 local global = getgenv and getgenv() or _G
 
-local scriptversion = "1.4"
+local scriptversion = "1.5"
 local reloaded = global.animations_exit ~= nil
 
 if global.animations_exit then
@@ -75,8 +75,7 @@ local playing = {}
 local page = 1
 local turn = 0
 local alive = true
-local queued = false
-local queue = queue_on_teleport or queueonteleport
+local queue = queue_on_teleport or queueonteleport or (syn and syn.queue_on_teleport)
 local link = "https://raw.githubusercontent.com/yaetheris/sprojects_/refs/heads/main/reanim8.lua"
 
 local httpservice = game:GetService("HttpService")
@@ -1244,12 +1243,10 @@ connect(game:GetService("RunService").RenderStepped, function()
 	end
 end)
 
-connect(player.OnTeleport, function()
-	if not queued and queue then
-		queued = true
-		queue('loadstring(game:HttpGet("' .. link .. '"))()')
-	end
-end)
+if queue and not global.animations_queued then
+	global.animations_queued = true
+	queue('loadstring(game:HttpGet("' .. link .. '"))()')
+end
 
 connect(input.InputBegan, function(key, typing)
 	if waiting then
@@ -1317,7 +1314,7 @@ task.spawn(function()
 	for attempt = 1, 20 do
 		local success = pcall(startergui.SetCore, startergui, "SendNotification", {
 			Title = "Animations Library",
-			Text = (reloaded and "Reloaded" or "Loaded") .. " - v" .. scriptversion,
+			Text = (reloaded and "Reloaded" or "Loaded") .. " - v" .. scriptversion .. (queue and "" or " (no auto execute)"),
 			Duration = 6,
 		})
 		if success then
