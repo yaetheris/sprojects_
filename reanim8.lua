@@ -10,7 +10,7 @@ local tween = game:GetService("TweenService")
 local player = players.LocalPlayer
 local global = getgenv and getgenv() or _G
 
-local scriptversion = "1.7"
+local scriptversion = "1.7" 
 local reloaded = global.animations_exit ~= nil
 
 if global.animations_exit then
