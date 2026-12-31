@@ -10,7 +10,7 @@ local tween = game:GetService("TweenService")
 local player = players.LocalPlayer
 local global = getgenv and getgenv() or _G
 
-local scriptversion = "1.9"
+local scriptversion = "1.11"
 local reloaded = global.animations_exit ~= nil
 
 if global.animations_exit then
@@ -473,14 +473,14 @@ local function addtrails(character)
 	end
 end
 
-local function addstars(root, mine)
+local function addstars(root, mine, texture)
 	task.spawn(function()
 		while turn == mine and root.Parent do
 			local offset = Vector3.new(math.random(-30, 30) / 10, math.random(-25, 30) / 10, math.random(-30, 30) / 10)
 			local board = effect("BillboardGui", {Size = UDim2.fromScale(0.8, 0.8), StudsOffsetWorldSpace = offset, LightInfluence = 0, Adornee = root}, root)
-			local star = create("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, TextColor3 = Color3.new(1, 1, 1), TextScaled = true, Text = "✦"}, board)
+			local star = create("ImageLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = texture and "rbxthumb://type=Asset&id=" .. texture .. "&w=150&h=150" or "rbxasset://textures/particles/sparkles_main.dds"}, board)
 			tween:Create(board, TweenInfo.new(1.2), {StudsOffsetWorldSpace = offset + Vector3.new(0, 0.8, 0)}):Play()
-			tween:Create(star, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {TextTransparency = 1}):Play()
+			tween:Create(star, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {ImageTransparency = 1}):Play()
 			task.delay(1.2, board.Destroy, board)
 			task.wait(0.12)
 		end
@@ -526,7 +526,7 @@ local function dance(data)
 
 	if data.stars then
 		addtrails(player.Character)
-		addstars(player.Character.HumanoidRootPart, mine)
+		addstars(player.Character.HumanoidRootPart, mine, data.stars)
 	end
 
 	if data.sound then
@@ -684,7 +684,7 @@ local function sparkle(index, texture)
 	local slice = slices[index]
 	local size = math.random(14, 24)
 	local x, y = slice.x + math.random(-40, 40), slice.y + math.random(-25, 25)
-	local particle = create("ImageLabel", {Size = UDim2.fromOffset(size, size), Position = UDim2.new(0.5, x, 0.5, y), AnchorPoint = middle, BackgroundTransparency = 1, Image = texture and "rbxthumb://type=Asset&id=" .. texture .. "&w=150&h=150" or "rbxasset://textures/particles/sparkles_main.dds", Rotation = math.random(0, 360), ZIndex = 5}, wheel)
+	local particle = create("ImageLabel", {Size = UDim2.fromOffset(size, size), Position = UDim2.new(0.5, x, 0.5, y), AnchorPoint = middle, BackgroundTransparency = 1, Image = "rbxthumb://type=Asset&id=" .. (texture or 112882057182762) .. "&w=150&h=150", Rotation = math.random(0, 360), ZIndex = 5}, wheel)
 	local info = TweenInfo.new(0.8, Enum.EasingStyle.Quad)
 	tween:Create(particle, info, {Position = UDim2.new(0.5, x + math.random(-20, 20), 0.5, y - math.random(20, 45)), ImageTransparency = 1, Rotation = particle.Rotation + 90}):Play()
 	task.delay(0.8, particle.Destroy, particle)
