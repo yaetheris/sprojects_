@@ -10,7 +10,7 @@ local tween = game:GetService("TweenService")
 local player = players.LocalPlayer
 local global = getgenv and getgenv() or _G
 
-local scriptversion = "1.8"
+local scriptversion = "1.9"
 local reloaded = global.animations_exit ~= nil
 
 if global.animations_exit then
@@ -72,6 +72,7 @@ local list = {}
 local found = {}
 local sounds = {}
 local playing = {}
+local effects = {}
 local page = 1
 local turn = 0
 local alive = true
@@ -125,7 +126,7 @@ for _, group in catalog.special or {} do
 end
 
 local fakeids = {
-	[507770239] = 116146360657398,
+	[507770239] = "rbxassetid://116146360657398",
 	[507771019] = 89676212115777,
 	[507776043] = 116571017721759,
 	[507777268] = 78240649545370,
@@ -439,6 +440,10 @@ local function stop()
 		sound:Destroy()
 	end
 	table.clear(playing)
+	for _, effect in effects do
+		effect:Destroy()
+	end
+	table.clear(effects)
 	if sparkles then
 		sparkles:Destroy()
 		sparkles = nil
@@ -447,6 +452,39 @@ local function stop()
 		seated.Sit = false
 		seated = nil
 	end
+end
+
+local function effect(class, properties, parent)
+	properties.Archivable = false
+	local object = create(class, properties, parent)
+	table.insert(effects, object)
+	return object
+end
+
+local function addtrails(character)
+	for _, name in {"LeftFoot", "RightFoot", "Left Leg", "Right Leg"} do
+		local foot = character:FindFirstChild(name)
+		if foot then
+			local low = -foot.Size.Y / 2
+			local first = effect("Attachment", {Position = Vector3.new(-0.4, low, 0)}, foot)
+			local second = effect("Attachment", {Position = Vector3.new(0.4, low, 0)}, foot)
+			effect("Trail", {Attachment0 = first, Attachment1 = second, Color = ColorSequence.new(Color3.new(1, 1, 1)), LightEmission = 1, LightInfluence = 0, Lifetime = 0.5, FaceCamera = true, Transparency = NumberSequence.new(0, 1)}, foot)
+		end
+	end
+end
+
+local function addstars(root, mine)
+	task.spawn(function()
+		while turn == mine and root.Parent do
+			local offset = Vector3.new(math.random(-30, 30) / 10, math.random(-25, 30) / 10, math.random(-30, 30) / 10)
+			local board = effect("BillboardGui", {Size = UDim2.fromScale(0.8, 0.8), StudsOffsetWorldSpace = offset, LightInfluence = 0, Adornee = root}, root)
+			local star = create("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, TextColor3 = Color3.new(1, 1, 1), TextScaled = true, Text = "✦"}, board)
+			tween:Create(board, TweenInfo.new(1.2), {StudsOffsetWorldSpace = offset + Vector3.new(0, 0.8, 0)}):Play()
+			tween:Create(star, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {TextTransparency = 1}):Play()
+			task.delay(1.2, board.Destroy, board)
+			task.wait(0.12)
+		end
+	end)
 end
 
 local function dance(data)
@@ -485,6 +523,11 @@ local function dance(data)
 	end
 
 	local loopsound
+
+	if data.stars then
+		addtrails(player.Character)
+		addstars(player.Character.HumanoidRootPart, mine)
+	end
 
 	if data.sound then
 		later(data.wait or 0, function()
@@ -641,7 +684,7 @@ local function sparkle(index, texture)
 	local slice = slices[index]
 	local size = math.random(14, 24)
 	local x, y = slice.x + math.random(-40, 40), slice.y + math.random(-25, 25)
-	local particle = create("ImageLabel", {Size = UDim2.fromOffset(size, size), Position = UDim2.new(0.5, x, 0.5, y), AnchorPoint = middle, BackgroundTransparency = 1, Image = "rbxthumb://type=Asset&id=" .. texture .. "&w=150&h=150", Rotation = math.random(0, 360), ZIndex = 5}, wheel)
+	local particle = create("ImageLabel", {Size = UDim2.fromOffset(size, size), Position = UDim2.new(0.5, x, 0.5, y), AnchorPoint = middle, BackgroundTransparency = 1, Image = texture and "rbxthumb://type=Asset&id=" .. texture .. "&w=150&h=150" or "rbxasset://textures/particles/sparkles_main.dds", Rotation = math.random(0, 360), ZIndex = 5}, wheel)
 	local info = TweenInfo.new(0.8, Enum.EasingStyle.Quad)
 	tween:Create(particle, info, {Position = UDim2.new(0.5, x + math.random(-20, 20), 0.5, y - math.random(20, 45)), ImageTransparency = 1, Rotation = particle.Rotation + 90}):Play()
 	task.delay(0.8, particle.Destroy, particle)
